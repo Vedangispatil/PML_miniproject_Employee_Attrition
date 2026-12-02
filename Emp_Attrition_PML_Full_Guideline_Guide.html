@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Employee Attrition Prediction — Full PML Guide</title>
+<style>
+:root{color-scheme:light}
+body{font-family:Arial,Helvetica,sans-serif;line-height:1.6;color:#20252b;background:#f4f6f8;margin:0}
+main{max-width:1050px;margin:28px auto;padding:28px;background:#fff;border-radius:12px;box-shadow:0 2px 14px #00000010}
+h1,h2,h3{line-height:1.25;color:#182b45}h1{font-size:2rem}h2{margin-top:2.2rem;border-bottom:1px solid #dce2e8;padding-bottom:8px}
+p{margin:.7rem 0}li{margin:.35rem 0}table{border-collapse:collapse;width:100%;margin:14px 0;font-size:.94rem}
+th,td{border:1px solid #d9e0e7;padding:8px;text-align:left}th{background:#edf2f7}
+.codecell{margin:18px 0 26px;border:1px solid #d9e0e7;border-radius:8px;overflow:hidden}
+.code-label{background:#edf2f7;padding:8px 12px;font-size:.82rem;font-weight:bold;color:#40556d}
+pre{margin:0;padding:16px;overflow-x:auto;background:#101923;color:#e7edf5;font-size:13px;line-height:1.5}
+code{font-family:Consolas,Monaco,monospace}p code,li code{background:#eef1f4;padding:2px 4px;border-radius:3px;color:#24364b}
+.note{background:#f5f8fb;border-left:4px solid #6686a8;padding:12px 16px;margin:16px 0}
+@media(max-width:700px){main{margin:0;padding:18px;border-radius:0}h1{font-size:1.6rem}}
+</style></head><body><main>
+<div class="note"><strong>How to use:</strong> Keep this guide and <code>HR_Attrition_Dirty.xlsx</code> in the same folder. The downloadable Jupyter notebook is the easiest way to run the code cell by cell.</div>
+<section class="markdown"><h1>Employee Attrition Prediction Using Machine Learning</h1>
+<h3>Practical Machine Learning (PML) Mini-Project</h3>
+<p><strong>Project type:</strong> Supervised binary classification  </p>
+<p><strong>Target variable:</strong> <code>Attrition</code> (<code>Yes</code> = employee left, <code>No</code> = employee stayed)  </p>
+<p><strong>Dataset file:</strong> <code>HR_Attrition_Dirty.xlsx</code></p>
+<p><strong>Important dataset note:</strong> The supplied workbook contains 410 rows and 15 columns. It is the provided project dataset; do not describe it as the full IBM HR Analytics dataset (1,470 rows and 35 columns). The original source/provenance is not identified in the supplied workbook, so state the source as the dataset provided for this project unless your coordinator provides a verified source.</p>
+<p><strong>How to use this notebook</strong></p>
+<ol>
+<li>Keep this notebook and `HR_Attrition_Dirty.xlsx` in the same folder.</li>
+<li>Run cells from top to bottom, in order.</li>
+<li>Read the explanation before each code block. Comments are also included inside the code.</li>
+<li>Review the printed outputs and charts. Use your actual rerun results in your report; do not copy sample results from an earlier run.</li>
+<li>The notebook uses manual preprocessing and does not use `Pipeline`, `ColumnTransformer`, or `SimpleImputer`.</li>
+</ol></section>
+<section class="markdown"><h2>1. Problem Identification and Understanding</h2>
+<p><strong>Problem statement:</strong> Employee attrition can affect an organization&#x27;s productivity, recruitment costs, and workforce planning. This project uses employee-related information to predict whether an employee is likely to leave (<code>Yes</code>) or stay (<code>No</code>).</p>
+<p><strong>Objectives</strong></p>
+<ul>
+<li>Explore the supplied employee dataset and understand its features.</li>
+<li>Clean missing, duplicate, inconsistent, and invalid values.</li>
+<li>Prepare numerical and categorical features for machine learning.</li>
+<li>Train and compare multiple classification algorithms.</li>
+<li>Tune a selected model and evaluate it on an untouched test set.</li>
+<li>Explain the model's results and limitations.</li>
+</ul>
+<p><strong>Expected output:</strong> A binary prediction (<code>Yes</code>/<code>No</code>) with evaluation metrics such as precision, recall, F1-score, accuracy, and a confusion matrix.</p>
+<p><strong>Important:</strong> This is a learning project. Predictions should support workforce analysis, not be used alone to make employment decisions about individuals.</p></section>
+<section class="markdown"><h2>2. Dataset Collection and Loading</h2>
+<p>The provided Excel workbook is used as the project dataset. We identify its dimensions, target variable, and feature columns. The target is <code>Attrition</code>; all remaining columns are candidate predictors.</p>
+<p><strong>Before running:</strong> Place <code>HR_Attrition_Dirty.xlsx</code> in the same folder as this notebook. If it is stored elsewhere, change <code>file_path</code> to its actual location.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Import the libraries used throughout the project.
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Machine-learning tools for splitting, preprocessing, models, and evaluation.
+from sklearn.model_selection import train_test_split, StratifiedKFold, cross_validate, GridSearchCV
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    confusion_matrix, ConfusionMatrixDisplay, classification_report,
+    roc_auc_score
+)
+
+# Set a consistent chart style so plots are easier to read.
+sns.set_theme(style=&quot;whitegrid&quot;)
+pd.set_option(&quot;display.max_columns&quot;, None)
+
+# Load the Excel file. Keep it in the same folder as this notebook.
+file_path = &quot;HR_Attrition_Dirty.xlsx&quot;
+df = pd.read_excel(file_path)
+
+# Display the first five records to confirm that the file loaded correctly.
+display(df.head())
+print(&quot;Dataset dimensions (rows, columns):&quot;, df.shape)
+print(&quot;Target column present:&quot;, &quot;Attrition&quot; in df.columns)</code></pre></section>
+<section class="markdown"><h2>3. Data Understanding and Exploration</h2>
+<p>We inspect column names, data types, numerical summaries, and categorical summaries. This helps us understand which columns are numerical, which are categorical, and whether numeric-looking values have been stored as text.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Show data types and non-null counts for every column.
+df.info()
+
+# Display basic numerical statistics such as mean, standard deviation,
+# minimum, median (50%), and maximum.
+display(df.describe(include=&quot;all&quot;).T)
+
+# Separate the target from the predictors for a clear feature overview.
+print(&quot;Target variable: Attrition&quot;)
+print(&quot;Predictor columns:&quot;)
+print([col for col in df.columns if col != &quot;Attrition&quot;])
+
+# Count the distinct values in categorical columns to understand their labels.
+for col in df.select_dtypes(include=[&quot;object&quot;, &quot;string&quot;]).columns:
+    print(f&quot;\n{col} — distinct values:&quot;)
+    print(df[col].value_counts(dropna=False).head(20))</code></pre></section>
+<section class="markdown"><h2>4. Exploratory Data Analysis (EDA)</h2>
+<p>EDA helps identify class imbalance, missing values, distributions, relationships, and possible data-quality issues before modelling.</p>
+<p>The supplied dataset has 410 rows and 15 columns. In the original file, <code>Attrition</code> contains 348 <code>No</code> records and 62 <code>Yes</code> records. Recheck these counts after loading and cleaning; the counts can change when duplicate rows are removed.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># 4.1 Missing-value count and percentage for each column.
+missing_summary = pd.DataFrame({
+    &quot;Missing Count&quot;: df.isna().sum(),
+    &quot;Missing Percentage&quot;: (df.isna().mean() * 100).round(2)
+})
+display(missing_summary.sort_values(&quot;Missing Percentage&quot;, ascending=False))
+
+# 4.2 Duplicate-record count.
+print(&quot;Exact duplicate rows:&quot;, df.duplicated().sum())
+
+# 4.3 Target-class counts and percentages.
+target_summary = pd.DataFrame({
+    &quot;Count&quot;: df[&quot;Attrition&quot;].value_counts(dropna=False),
+    &quot;Percentage&quot;: (df[&quot;Attrition&quot;].value_counts(normalize=True, dropna=False) * 100).round(2)
+})
+display(target_summary)
+
+# 4.4 Count plot: how many employees stayed and how many left.
+plt.figure(figsize=(6, 4))
+sns.countplot(data=df, x=&quot;Attrition&quot;)
+plt.title(&quot;Employee Attrition Class Distribution&quot;)
+plt.xlabel(&quot;Attrition&quot;)
+plt.ylabel(&quot;Number of Employees&quot;)
+plt.tight_layout()
+plt.show()</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Convert numeric-looking columns in a temporary EDA copy.
+# This does not modify the original df used in the cleaning section.
+eda_df = df.copy()
+for col in [&quot;DistanceFromHome&quot;, &quot;MonthlyIncome&quot;]:
+    if col in eda_df.columns:
+        eda_df[col] = pd.to_numeric(eda_df[col], errors=&quot;coerce&quot;)
+
+# 4.5 Numerical summary: mean, median, mode, and standard deviation.
+numeric_for_eda = eda_df.select_dtypes(include=&quot;number&quot;).columns
+numeric_summary = pd.DataFrame({
+    &quot;Mean&quot;: eda_df[numeric_for_eda].mean(),
+    &quot;Median&quot;: eda_df[numeric_for_eda].median(),
+    &quot;Mode&quot;: eda_df[numeric_for_eda].mode().iloc[0],
+    &quot;Standard Deviation&quot;: eda_df[numeric_for_eda].std()
+}).round(2)
+display(numeric_summary)
+
+# 4.6 Histograms show the distributions of numerical variables.
+eda_df[numeric_for_eda].hist(figsize=(14, 10), bins=15, edgecolor=&quot;black&quot;)
+plt.suptitle(&quot;Distributions of Numerical Features&quot;)
+plt.tight_layout()
+plt.show()
+
+# 4.7 Box plots help identify possible outliers.
+for col in numeric_for_eda:
+    plt.figure(figsize=(7, 2.5))
+    sns.boxplot(x=eda_df[col])
+    plt.title(f&quot;Box Plot — {col}&quot;)
+    plt.tight_layout()
+    plt.show()</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># 4.8 Attrition rate by overtime.
+# The mean of a Yes/No indicator gives the proportion of employees who left.
+eda_df[&quot;AttritionFlag&quot;] = (eda_df[&quot;Attrition&quot;].astype(&quot;string&quot;).str.strip().str.title() == &quot;Yes&quot;).astype(int)
+if &quot;OverTime&quot; in eda_df.columns:
+    eda_df[&quot;OverTime&quot;] = eda_df[&quot;OverTime&quot;].astype(&quot;string&quot;).str.strip().str.title()
+    overtime_rate = eda_df.groupby(&quot;OverTime&quot;, dropna=False)[&quot;AttritionFlag&quot;].mean().mul(100)
+    display(overtime_rate.rename(&quot;Attrition Rate (%)&quot;).round(2))
+    plt.figure(figsize=(6, 4))
+    sns.barplot(x=overtime_rate.index.astype(str), y=overtime_rate.values)
+    plt.title(&quot;Attrition Rate by Overtime&quot;)
+    plt.xlabel(&quot;Overtime&quot;)
+    plt.ylabel(&quot;Attrition Rate (%)&quot;)
+    plt.tight_layout()
+    plt.show()
+
+# 4.9 Attrition rate by job role.
+if &quot;JobRole&quot; in eda_df.columns:
+    role_rate = eda_df.groupby(&quot;JobRole&quot;, dropna=False)[&quot;AttritionFlag&quot;].mean().mul(100).sort_values(ascending=False)
+    display(role_rate.rename(&quot;Attrition Rate (%)&quot;).round(2))
+    plt.figure(figsize=(10, 5))
+    sns.barplot(x=role_rate.index.astype(str), y=role_rate.values)
+    plt.title(&quot;Attrition Rate by Job Role&quot;)
+    plt.xlabel(&quot;Job Role&quot;)
+    plt.ylabel(&quot;Attrition Rate (%)&quot;)
+    plt.xticks(rotation=45, ha=&quot;right&quot;)
+    plt.tight_layout()
+    plt.show()
+
+# 4.10 Correlation heatmap for numerical variables.
+# Correlation measures association, not cause and effect.
+plt.figure(figsize=(10, 7))
+sns.heatmap(eda_df[numeric_for_eda].corr(), annot=True, cmap=&quot;coolwarm&quot;, fmt=&quot;.2f&quot;)
+plt.title(&quot;Correlation Heatmap — Numerical Features&quot;)
+plt.tight_layout()
+plt.show()</code></pre></section>
+<section class="markdown"><h3>EDA observations to write after running the charts</h3>
+<p>Use the actual outputs from your run and write at least two observations. For example:</p>
+<ul>
+<li>Compare the attrition rate for employees who work overtime with those who do not.</li>
+<li>Identify which job roles have relatively higher attrition rates.</li>
+<li>Comment on the imbalance between `No` and `Yes` target classes.</li>
+<li>Mention any numerical features with unusual distributions or possible outliers.</li>
+</ul>
+<p>Do not assume that a relationship proves that one feature causes attrition.</p></section>
+<section class="markdown"><h2>5. Data Cleaning and Preprocessing</h2>
+<p>We clean the data in a controlled order:</p>
+<ol>
+<li>Remove exact duplicate records.</li>
+<li>Standardize text labels by trimming spaces and applying consistent title casing.</li>
+<li>Convert numeric-looking columns to numeric data types.</li>
+<li>Treat invalid values in the 1–4 rating columns as missing.</li>
+<li>Exclude the two optional columns because they are overwhelmingly missing (check the actual percentages below).</li>
+<li>Identify possible outliers using the IQR rule. We report them rather than automatically deleting them, because a high or low value may be a valid employee record.</li>
+</ol>
+<p><strong>Why handle missing values after splitting?</strong> Imputation values should be learned from the training data only, then applied to the test data. This helps avoid using test-set information during model preparation.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># 5.1 Remove exact duplicate rows.
+print(&quot;Shape before duplicate removal:&quot;, df.shape)
+df = df.drop_duplicates().reset_index(drop=True)
+print(&quot;Shape after duplicate removal:&quot;, df.shape)
+
+# 5.2 Standardize text values and preserve missing values as real NaN values.
+text_columns = df.select_dtypes(include=[&quot;object&quot;, &quot;string&quot;]).columns
+for col in text_columns:
+    df[col] = df[col].astype(&quot;string&quot;).str.strip().str.title()
+    df[col] = df[col].replace({&quot;&quot;: pd.NA, &quot;Nan&quot;: pd.NA, &quot;None&quot;: pd.NA})
+
+# 5.3 Convert columns that should contain numbers.
+for col in [&quot;DistanceFromHome&quot;, &quot;MonthlyIncome&quot;]:
+    if col in df.columns:
+        df[col] = pd.to_numeric(df[col], errors=&quot;coerce&quot;)
+
+# 5.4 Validate the known 1-to-4 rating scales.
+# Values outside the documented scale are treated as missing, not as valid ratings.
+for col in [&quot;JobSatisfaction&quot;, &quot;WorkLifeBalance&quot;]:
+    if col in df.columns:
+        df[col] = pd.to_numeric(df[col], errors=&quot;coerce&quot;)
+        df.loc[~df[col].between(1, 4), col] = np.nan
+
+# Confirm updated data types and missing-value counts.
+print(&quot;Updated data types:&quot;)
+print(df.dtypes)
+print(&quot;\nMissing values after standardization:&quot;)
+display(df.isna().sum().sort_values(ascending=False))</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># 5.5 Check missing-value percentage and decide whether extremely sparse
+# optional columns should be excluded from prediction.
+sparsity_percent = (df.isna().mean() * 100).round(2)
+display(sparsity_percent.sort_values(ascending=False).to_frame(&quot;Missing (%)&quot;))
+
+# The two optional feedback/interview columns are almost entirely empty
+# in this supplied workbook. They are excluded to avoid unreliable predictors.
+optional_columns = [
+    col for col in [&quot;OptionalExitInterviewStatus&quot;, &quot;OptionalWellnessFeedback&quot;]
+    if col in df.columns
+]
+df_clean = df.drop(columns=optional_columns)
+
+print(&quot;Columns excluded due to very high missingness:&quot;, optional_columns)
+print(&quot;Shape after excluding optional sparse columns:&quot;, df_clean.shape)
+
+# 5.6 Identify possible numerical outliers using the IQR rule.
+# This is a diagnostic check only; we do not delete records automatically.
+numeric_cols_check = df_clean.select_dtypes(include=&quot;number&quot;).columns
+outlier_counts = {}
+for col in numeric_cols_check:
+    q1 = df_clean[col].quantile(0.25)
+    q3 = df_clean[col].quantile(0.75)
+    iqr = q3 - q1
+    lower_bound = q1 - 1.5 * iqr
+    upper_bound = q3 + 1.5 * iqr
+    outlier_counts[col] = int(((df_clean[col] &lt; lower_bound) | (df_clean[col] &gt; upper_bound)).sum())
+
+display(pd.Series(outlier_counts, name=&quot;Potential IQR Outlier Count&quot;))</code></pre></section>
+<section class="markdown"><h2>6. Feature Selection and Engineering</h2>
+<p>The target column <code>Attrition</code> is separated from the predictors. The two optional columns with extremely high missingness are excluded. We create one interpretable feature:</p>
+<p><strong>CompanyTenureRatio</strong> = <code>YearsAtCompany / TotalWorkingYears</code></p>
+<p>It estimates the proportion of an employee&#x27;s total working experience spent at the current company. When total working years is zero, the ratio is set to zero to avoid division by zero. We do not use <code>Attrition</code> to create any predictor.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Separate the target from the input features.
+X = df_clean.drop(columns=[&quot;Attrition&quot;]).copy()
+y = df_clean[&quot;Attrition&quot;].map({&quot;No&quot;: 0, &quot;Yes&quot;: 1})
+
+# Check that target conversion worked and that no target values were lost.
+if y.isna().any():
+    raise ValueError(&quot;Unexpected or missing Attrition labels found. Inspect df_clean[&#x27;Attrition&#x27;].&quot;)
+
+print(&quot;Target mapping: No = 0, Yes = 1&quot;)
+print(y.value_counts())
+
+# Create a meaningful feature using existing columns.
+# A zero value for TotalWorkingYears is handled explicitly.
+if {&quot;YearsAtCompany&quot;, &quot;TotalWorkingYears&quot;}.issubset(X.columns):
+    X[&quot;CompanyTenureRatio&quot;] = np.where(
+        X[&quot;TotalWorkingYears&quot;].fillna(0) == 0,
+        0.0,
+        X[&quot;YearsAtCompany&quot;] / X[&quot;TotalWorkingYears&quot;]
+    )
+
+print(&quot;Predictor columns after feature engineering:&quot;)
+print(X.columns.tolist())</code></pre></section>
+<section class="markdown"><h2>7. Train-Test Split</h2>
+<p>We use an 80:20 split. <code>stratify=y</code> preserves approximately the same proportion of employees who left and stayed in both sets. <code>random_state=42</code> makes the split reproducible.</p>
+<p>The split is performed before fitting imputation and scaling statistics. The test set is kept aside for final evaluation.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Split predictors and target into training and testing subsets.
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.20,
+    random_state=42,
+    stratify=y
+)
+
+print(&quot;Training records:&quot;, len(X_train))
+print(&quot;Testing records:&quot;, len(X_test))
+print(&quot;\nTraining target proportions (%):&quot;)
+display((y_train.value_counts(normalize=True) * 100).round(2))
+print(&quot;\nTesting target proportions (%):&quot;)
+display((y_test.value_counts(normalize=True) * 100).round(2))</code></pre></section>
+<section class="markdown"><h3>Prepare the features for machine learning</h3>
+<p>Numerical missing values are filled using the <strong>training-set median</strong>. Categorical missing values are filled using the <strong>training-set mode</strong>. Then categorical features are one-hot encoded. Finally, numerical columns are standardized using a scaler fitted on training data only.</p>
+<p>This manual sequence is used to keep the notebook aligned with the provided classroom notebook constraints (no <code>Pipeline</code>, <code>ColumnTransformer</code>, or <code>SimpleImputer</code>).</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Identify numerical and categorical columns from the training features.
+numeric_columns = X_train.select_dtypes(include=&quot;number&quot;).columns.tolist()
+categorical_columns = X_train.select_dtypes(exclude=&quot;number&quot;).columns.tolist()
+
+# 7.1 Impute numerical columns using training medians only.
+train_medians = X_train[numeric_columns].median()
+X_train[numeric_columns] = X_train[numeric_columns].fillna(train_medians)
+X_test[numeric_columns] = X_test[numeric_columns].fillna(train_medians)
+
+# 7.2 Impute categorical columns using training modes only.
+# The mode is the most frequent category in each training column.
+if categorical_columns:
+    train_modes = X_train[categorical_columns].mode().iloc[0]
+    X_train[categorical_columns] = X_train[categorical_columns].fillna(train_modes)
+    X_test[categorical_columns] = X_test[categorical_columns].fillna(train_modes)
+
+# Confirm no missing values remain after imputation.
+print(&quot;Missing values in training features:&quot;, X_train.isna().sum().sum())
+print(&quot;Missing values in testing features:&quot;, X_test.isna().sum().sum())</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># 7.3 One-hot encode categorical columns.
+# drop_first=True avoids keeping a redundant reference dummy column.
+X_train_encoded = pd.get_dummies(
+    X_train, columns=categorical_columns, drop_first=True, dtype=int
+)
+X_test_encoded = pd.get_dummies(
+    X_test, columns=categorical_columns, drop_first=True, dtype=int
+)
+
+# Ensure test data has exactly the same columns and order as training data.
+X_test_encoded = X_test_encoded.reindex(
+    columns=X_train_encoded.columns, fill_value=0
+)
+
+print(&quot;Encoded training shape:&quot;, X_train_encoded.shape)
+print(&quot;Encoded testing shape:&quot;, X_test_encoded.shape)
+print(&quot;Feature columns match:&quot;, list(X_train_encoded.columns) == list(X_test_encoded.columns))</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># 7.4 Scale numerical features.
+# Fit the scaler on training values only, then transform both datasets.
+scaler = StandardScaler()
+X_train_scaled = X_train_encoded.copy()
+X_test_scaled = X_test_encoded.copy()
+
+# One-hot encoded columns are not scaled; only original numeric predictors
+# (including the engineered numeric feature) are standardized.
+X_train_scaled[numeric_columns] = scaler.fit_transform(X_train_encoded[numeric_columns])
+X_test_scaled[numeric_columns] = scaler.transform(X_test_encoded[numeric_columns])
+
+print(&quot;Scaled training shape:&quot;, X_train_scaled.shape)
+print(&quot;Scaled testing shape:&quot;, X_test_scaled.shape)
+print(&quot;Remaining missing values (train):&quot;, X_train_scaled.isna().sum().sum())
+print(&quot;Remaining missing values (test):&quot;, X_test_scaled.isna().sum().sum())</code></pre></section>
+<section class="markdown"><h2>8. Model Selection</h2>
+<p>This is a binary classification problem. We compare four suitable classifiers:</p>
+<ul>
+<li>**Logistic Regression:** a simple linear classification model and a useful baseline.</li>
+<li>**K-Nearest Neighbors (KNN):** predicts using the classes of nearby observations; scaling is important for distance-based models.</li>
+<li>**Decision Tree:** learns rule-based splits and is relatively easy to interpret.</li>
+<li>**Random Forest:** combines multiple decision trees to improve robustness.</li>
+</ul>
+<p>Because the target is imbalanced, we compare precision, recall, F1-score, and ROC-AUC in addition to accuracy. Recall and F1 for the <code>Yes</code> class are particularly relevant when identifying employees who may leave.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Define the four baseline classifiers.
+baseline_models = {
+    &quot;Logistic Regression&quot;: LogisticRegression(
+        max_iter=2000, class_weight=&quot;balanced&quot;, random_state=42
+    ),
+    &quot;K-Nearest Neighbors&quot;: KNeighborsClassifier(n_neighbors=5),
+    &quot;Decision Tree&quot;: DecisionTreeClassifier(
+        class_weight=&quot;balanced&quot;, random_state=42
+    ),
+    &quot;Random Forest&quot;: RandomForestClassifier(
+        n_estimators=200, class_weight=&quot;balanced&quot;, random_state=42
+    )
+}
+
+print(&quot;Models selected:&quot;)
+for model_name in baseline_models:
+    print(&quot;-&quot;, model_name)</code></pre></section>
+<section class="markdown"><h2>9. Model Training and Cross-Validation</h2>
+<p>Each baseline model is evaluated using 5-fold stratified cross-validation on the training data. In each fold, the model is trained on four folds and validated on the remaining fold. Stratification helps preserve the target-class proportions in each fold.</p>
+<p><strong>Methodological note:</strong> To keep the classroom notebook simple and avoid the prohibited pipeline tools, imputation, encoding, and scaling are completed before cross-validation. Therefore, preprocessing statistics are learned from the full training split rather than separately inside each CV fold. This can cause a small amount of validation-fold information leakage during CV. The independent test set remains untouched and is used only for final evaluation. For a more advanced version, preprocessing should be fitted separately within each fold.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Use stratified folds because the target classes are imbalanced.
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+# Evaluate several classification metrics for every baseline model.
+scoring_metrics = [&quot;accuracy&quot;, &quot;precision&quot;, &quot;recall&quot;, &quot;f1&quot;, &quot;roc_auc&quot;]
+baseline_results = []
+
+for name, model in baseline_models.items():
+    scores = cross_validate(
+        model,
+        X_train_scaled,
+        y_train,
+        cv=cv,
+        scoring=scoring_metrics,
+        n_jobs=-1
+    )
+
+    baseline_results.append({
+        &quot;Model&quot;: name,
+        &quot;CV Accuracy&quot;: scores[&quot;test_accuracy&quot;].mean(),
+        &quot;CV Precision&quot;: scores[&quot;test_precision&quot;].mean(),
+        &quot;CV Recall&quot;: scores[&quot;test_recall&quot;].mean(),
+        &quot;CV F1-Score&quot;: scores[&quot;test_f1&quot;].mean(),
+        &quot;CV ROC-AUC&quot;: scores[&quot;test_roc_auc&quot;].mean()
+    })
+
+# Sort by F1-score first because the positive class is the attrition class.
+result_df = pd.DataFrame(baseline_results).sort_values(
+    by=[&quot;CV F1-Score&quot;, &quot;CV Recall&quot;], ascending=False
+).reset_index(drop=True)
+
+display(result_df.round(4))</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Visual comparison of cross-validation F1-scores.
+plt.figure(figsize=(9, 5))
+sns.barplot(data=result_df, x=&quot;CV F1-Score&quot;, y=&quot;Model&quot;)
+plt.title(&quot;Baseline Model Comparison — 5-Fold CV F1-Score&quot;)
+plt.xlabel(&quot;Mean Cross-Validation F1-Score&quot;)
+plt.ylabel(&quot;Model&quot;)
+plt.tight_layout()
+plt.show()
+
+# The highest F1 model is the baseline leader.
+print(&quot;Baseline model with highest CV F1-score:&quot;, result_df.iloc[0][&quot;Model&quot;])</code></pre></section>
+<section class="markdown"><h2>10. Model Evaluation and Comparison</h2>
+<p>The table and chart compare the baseline models using the same cross-validation folds and metrics. Explain why the selected model is appropriate. Do not choose a model using accuracy alone: a model can achieve high accuracy by mostly predicting the majority <code>No</code> class.</p>
+<p>The next section tunes Logistic Regression, matching the model family used in the provided classroom notebook. If your baseline comparison clearly favours a different algorithm, you may change the estimator and parameter grid accordingly, but keep the selection reason documented.</p></section>
+<section class="markdown"><h2>11. Hyperparameter Tuning and Optimization</h2>
+<p><code>GridSearchCV</code> tests combinations of hyperparameters using stratified 5-fold cross-validation. We tune:</p>
+<ul>
+<li>`C`: controls the strength of regularization.</li>
+<li>`penalty`: selects L1 or L2 regularization.</li>
+<li>`class_weight`: tests ordinary weighting versus balanced class weighting.</li>
+</ul>
+<p>The best model is selected using mean cross-validation F1-score. The test set is not used during tuning.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Logistic Regression with a solver that supports both L1 and L2 penalties.
+log_reg = LogisticRegression(
+    solver=&quot;liblinear&quot;,
+    max_iter=2000,
+    random_state=42
+)
+
+# Hyperparameter combinations to compare.
+param_grid = {
+    &quot;C&quot;: [0.01, 0.1, 1.0, 10.0, 100.0],
+    &quot;penalty&quot;: [&quot;l1&quot;, &quot;l2&quot;],
+    &quot;class_weight&quot;: [None, &quot;balanced&quot;]
+}
+
+grid_cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+grid_search = GridSearchCV(
+    estimator=log_reg,
+    param_grid=param_grid,
+    cv=grid_cv,
+    scoring=&quot;f1&quot;,
+    n_jobs=-1,
+    refit=True
+)
+
+# Fit the search using training data only.
+grid_search.fit(X_train_scaled, y_train)
+
+best_model = grid_search.best_estimator_
+
+print(&quot;Best hyperparameters:&quot;, grid_search.best_params_)
+print(&quot;Best cross-validation F1-score:&quot;, round(grid_search.best_score_, 4))</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Compare the tuned model&#x27;s CV score with the baseline Logistic Regression score.
+baseline_lr_row = result_df[result_df[&quot;Model&quot;] == &quot;Logistic Regression&quot;]
+
+if not baseline_lr_row.empty:
+    baseline_lr_f1 = baseline_lr_row.iloc[0][&quot;CV F1-Score&quot;]
+    print(&quot;Baseline Logistic Regression CV F1:&quot;, round(baseline_lr_f1, 4))
+    print(&quot;Tuned Logistic Regression CV F1:&quot;, round(grid_search.best_score_, 4))
+    print(&quot;Change in CV F1:&quot;, round(grid_search.best_score_ - baseline_lr_f1, 4))
+else:
+    print(&quot;Baseline Logistic Regression result was not found in result_df.&quot;)</code></pre></section>
+<section class="markdown"><h2>12. Final Result, Test Evaluation, and Interpretation</h2>
+<p>Only after model selection and tuning do we use the untouched test set. The confusion matrix uses rows as actual classes and columns as predicted classes:</p>
+<ul>
+<li>**True Negative (TN):** correctly predicted `No`.</li>
+<li>**False Positive (FP):** predicted `Yes`, but actual value was `No`.</li>
+<li>**False Negative (FN):** predicted `No`, but actual value was `Yes`.</li>
+<li>**True Positive (TP):** correctly predicted `Yes`.</li>
+</ul>
+<p>For attrition, false negatives mean employees who actually left but were not identified by the model. False positives mean employees predicted to leave who actually stayed. Both errors matter and should be discussed in context.</p></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Predict the test labels once using the selected tuned model.
+y_pred = best_model.predict(X_test_scaled)
+
+# Calculate test metrics for the positive class (Attrition = Yes, label 1).
+test_accuracy = accuracy_score(y_test, y_pred)
+test_precision = precision_score(y_test, y_pred, pos_label=1, zero_division=0)
+test_recall = recall_score(y_test, y_pred, pos_label=1, zero_division=0)
+test_f1 = f1_score(y_test, y_pred, pos_label=1, zero_division=0)
+
+print(&quot;Final test-set metrics (positive class = Attrition Yes):&quot;)
+print(f&quot;Accuracy : {test_accuracy:.4f}&quot;)
+print(f&quot;Precision: {test_precision:.4f}&quot;)
+print(f&quot;Recall   : {test_recall:.4f}&quot;)
+print(f&quot;F1-score : {test_f1:.4f}&quot;)
+
+# Show the confusion matrix in the order No, Yes.
+cm = confusion_matrix(y_test, y_pred, labels=[0, 1])
+print(&quot;\nConfusion matrix (rows = actual; columns = predicted):&quot;)
+print(cm)
+
+disp = ConfusionMatrixDisplay(
+    confusion_matrix=cm,
+    display_labels=[&quot;No (0)&quot;, &quot;Yes (1)&quot;]
+)
+disp.plot(values_format=&quot;d&quot;)
+plt.title(&quot;Final Test-Set Confusion Matrix&quot;)
+plt.tight_layout()
+plt.show()
+
+# Detailed per-class precision, recall, and F1-score.
+print(&quot;\nClassification report:&quot;)
+print(classification_report(
+    y_test,
+    y_pred,
+    labels=[0, 1],
+    target_names=[&quot;Attrition No&quot;, &quot;Attrition Yes&quot;],
+    zero_division=0
+))</code></pre></section>
+<section class="codecell"><div class="code-label">Python code</div><pre><code># Calculate ROC-AUC only if the model provides probability estimates.
+# This measures how well the model ranks positive cases above negative cases.
+if hasattr(best_model, &quot;predict_proba&quot;):
+    y_probability = best_model.predict_proba(X_test_scaled)[:, 1]
+    print(&quot;Test ROC-AUC:&quot;, round(roc_auc_score(y_test, y_probability), 4))</code></pre></section>
+<section class="markdown"><h3>Final conclusion — complete this using your actual output</h3>
+<p>After running all cells, fill in the statements below with the values printed by your notebook:</p>
+<ul>
+<li>**Best baseline model:** [write the model with the best CV F1-score]</li>
+<li>**Selected tuned model:** Logistic Regression (GridSearchCV), unless you changed the estimator with justification.</li>
+<li>**Best hyperparameters:** [copy `grid_search.best_params_`]</li>
+<li>**Best cross-validation F1-score:** [copy `grid_search.best_score_`]</li>
+<li>**Test accuracy:** [copy the test accuracy]</li>
+<li>**Test precision for Attrition = Yes:** [copy the test precision]</li>
+<li>**Test recall for Attrition = Yes:** [copy the test recall]</li>
+<li>**Test F1-score for Attrition = Yes:** [copy the test F1-score]</li>
+<li>**Business interpretation:** Explain what the recall and false-negative count mean for identifying employees who leave.</li>
+</ul>
+<h3>Limitations and possible improvements</h3>
+<ul>
+<li>The supplied dataset is small (410 original rows) and the target is imbalanced.</li>
+<li>The dataset may not represent employees in every organization or industry.</li>
+<li>Patterns show associations; they do not prove that a feature causes attrition.</li>
+<li>The manual preprocessing-before-CV approach can leak some fold-level preprocessing information into CV scores, as explained above.</li>
+<li>Future work could use more representative data, fold-specific preprocessing, threshold tuning, additional models, and fairness checks.</li>
+</ul>
+<p><strong>Overall conclusion:</strong> State whether the project objective was achieved based on the actual test results. Do not claim that the model is perfect or that it proves there is no overfitting.</p></section>
+<section class="markdown"><h2>Guideline Coverage Checklist</h2>
+<table>
+<tr><th>PML guideline</th><th>Where it is covered</th></tr>
+<tr><th>1. Problem identification and understanding</th><th>Project problem statement, objectives, classification type</th></tr>
+<tr><th>2. Dataset collection</th><th>Dataset details and loading</th></tr>
+<tr><th>3. Data understanding and exploration</th><th>Shape, types, summaries, feature review</th></tr>
+<tr><th>4. EDA</th><th>Missing values, target distribution, statistics, histograms, box plots, relationships, heatmap</th></tr>
+<tr><th>5. Cleaning and preprocessing</th><th>Duplicates, text cleanup, numeric conversion, invalid ratings, missing values, encoding, scaling, outlier review</th></tr>
+<tr><th>6. Feature selection and engineering</th><th>Exclusion of sparse columns and CompanyTenureRatio</th></tr>
+<tr><th>7. Train-test split</th><th>80:20 stratified split</th></tr>
+<tr><th>8. Model selection</th><th>Four classifiers and suitability explanations</th></tr>
+<tr><th>9. Model training</th><th>5-fold stratified cross-validation</th></tr>
+<tr><th>10. Model evaluation</th><th>Accuracy, precision, recall, F1, ROC-AUC, confusion matrix, classification report</th></tr>
+<tr><th>11. Hyperparameter tuning</th><th>GridSearchCV with multiple hyperparameters</th></tr>
+<tr><th>12. Final result and interpretation</th><th>Test results, comparison chart, interpretation, limitations, conclusion</th></tr>
+</table>
+<p><strong>Submission reminder:</strong> The notebook contains the complete workflow and explanatory comments, but you must run it with your own dataset, check that every cell executes successfully, and write the final conclusion from your actual outputs. The guideline asks for code, relevant outputs, charts, explanations, and justified model selection.</p></section>
+</main></body></html>
